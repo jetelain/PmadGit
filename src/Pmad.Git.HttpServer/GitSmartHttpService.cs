@@ -282,7 +282,7 @@ internal sealed class GitSmartHttpService
                 }
                 else
                 {
-                    var status = await ApplyReferenceUpdateInternalAsync(locks, refSnapshot, update, cancellationToken).ConfigureAwait(false);
+                    var status = await ApplyReferenceUpdateInternalAsync(context, repositoryName, locks, refSnapshot, update, cancellationToken).ConfigureAwait(false);
                     refStatuses.Add(status);
                 }
             }
@@ -915,12 +915,16 @@ internal sealed class GitSmartHttpService
     /// <summary>
     /// Applies a single reference update within a locked context, validating expected old values.
     /// </summary>
+    /// <param name="context">The HTTP context of the current request (used by authorization callbacks).</param>
+    /// <param name="repositoryName">The normalized repository name (used by authorization callbacks).</param>
     /// <param name="locks">The locks for the references being updated.</param>
     /// <param name="snapshot">A snapshot of the current reference state.</param>
     /// <param name="update">The update to apply.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The status of the reference update operation.</returns>
     private async Task<RefStatus> ApplyReferenceUpdateInternalAsync(
+        HttpContext context,
+        string repositoryName,
         IGitMultipleReferenceLocks locks,
         IDictionary<string, GitHash> snapshot,
         RefUpdate update,
@@ -939,6 +943,22 @@ internal sealed class GitSmartHttpService
         else if (snapshot.ContainsKey(normalized))
         {
             return RefStatus.Error(update.Name, "reference exists");
+        }
+
+        if (_options.AuthorizeReferenceUpdateAsync is not null)
+        {
+            var (allowed, errorMessage) = await _options.AuthorizeReferenceUpdateAsync(
+                context,
+                repositoryName,
+                normalized,
+                update.OldValue,
+                update.NewValue,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!allowed)
+            {
+                return RefStatus.Error(update.Name, string.IsNullOrWhiteSpace(errorMessage) ? "permission denied" : errorMessage);
+            }
         }
 
         try

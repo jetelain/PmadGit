@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pmad.Git.HttpServer;
+using Pmad.Git.LocalRepositories;
 
 namespace Pmad.Git.HttpServer.Test;
 
@@ -76,6 +77,30 @@ public sealed class GitSmartHttpOptionsCopyToTest
     }
 
     [Fact]
+    public void CopyTo_CopiesAuthorizeReferenceUpdateAsync()
+    {
+        Func<HttpContext, string, string, GitHash?, GitHash?, CancellationToken, ValueTask<(bool, string?)>> callback =
+            (_, _, _, _, _, _) => ValueTask.FromResult((true, (string?)null));
+        var source = new GitSmartHttpOptions { AuthorizeReferenceUpdateAsync = callback };
+        var target = new GitSmartHttpOptions();
+
+        source.CopyTo(target);
+
+        Assert.Same(callback, target.AuthorizeReferenceUpdateAsync);
+    }
+
+    [Fact]
+    public void CopyTo_CopiesNullAuthorizeReferenceUpdateAsync()
+    {
+        var source = new GitSmartHttpOptions { AuthorizeReferenceUpdateAsync = null };
+        var target = new GitSmartHttpOptions();
+
+        source.CopyTo(target);
+
+        Assert.Null(target.AuthorizeReferenceUpdateAsync);
+    }
+
+    [Fact]
     public void CopyTo_CopiesRepositoryNameNormalizer()
     {
         Func<string, string> normalizer = name => name.ToUpperInvariant();
@@ -129,6 +154,8 @@ public sealed class GitSmartHttpOptionsCopyToTest
     {
         Func<HttpContext, string, GitOperation, CancellationToken, ValueTask<bool>> authorize =
             (_, _, _, _) => ValueTask.FromResult(true);
+        Func<HttpContext, string, string, GitHash?, GitHash?, CancellationToken, ValueTask<(bool, string?)>> authorizeRef =
+            (_, _, _, _, _, _) => ValueTask.FromResult((true, (string?)null));
         Func<string, string> normalizer = name => name;
         Func<string, bool> validator = _ => true;
         Func<HttpContext, string?> resolver = _ => "repo";
@@ -142,6 +169,7 @@ public sealed class GitSmartHttpOptionsCopyToTest
             EnableReceivePack = true,
             Agent = "TestAgent/1.0",
             AuthorizeAsync = authorize,
+            AuthorizeReferenceUpdateAsync = authorizeRef,
             RepositoryNameNormalizer = normalizer,
             RepositoryNameValidator = validator,
             RepositoryResolver = resolver,
@@ -156,6 +184,7 @@ public sealed class GitSmartHttpOptionsCopyToTest
         Assert.True(target.EnableReceivePack);
         Assert.Equal("TestAgent/1.0", target.Agent);
         Assert.Same(authorize, target.AuthorizeAsync);
+        Assert.Same(authorizeRef, target.AuthorizeReferenceUpdateAsync);
         Assert.Same(normalizer, target.RepositoryNameNormalizer);
         Assert.Same(validator, target.RepositoryNameValidator);
         Assert.Same(resolver, target.RepositoryResolver);
