@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Pmad.Git.HttpServer.Helpers;
+using Pmad.Git.LocalRepositories;
 
 namespace Pmad.Git.HttpServer;
 
@@ -41,6 +42,15 @@ public sealed class GitSmartHttpOptions
     /// </remarks>
     public Func<HttpContext, string, GitOperation, CancellationToken, ValueTask<bool>>? AuthorizeAsync { get; set; }
         = static (_, _, operation, _) => ValueTask.FromResult(operation == GitOperation.Read);
+
+    /// <summary>
+    /// Optional callback invoked for each reference update during a push,
+    /// before the reference is written. Allows implementing protected-branch
+    /// or per-branch permission rules.
+    /// Return (true, null) to allow, or (false, errorMessage) to reject
+    /// that individual reference (reported to the client as "ng").
+    /// </summary>
+    public Func<HttpContext, string, string, GitHash?, GitHash?, CancellationToken, ValueTask<(bool Allowed, string? ErrorMessage)>>? AuthorizeReferenceUpdateAsync { get; set; }
 
     /// <summary>
     /// Optional callback used to sanitize repository names before accessing the file system.
@@ -95,6 +105,7 @@ public sealed class GitSmartHttpOptions
         target.EnableReceivePack = EnableReceivePack;
         target.Agent = Agent;
         target.AuthorizeAsync = AuthorizeAsync;
+        target.AuthorizeReferenceUpdateAsync = AuthorizeReferenceUpdateAsync;
         target.RepositoryNameNormalizer = RepositoryNameNormalizer;
         target.RepositoryResolver = RepositoryResolver;
         target.OnReceivePackCompleted = OnReceivePackCompleted;

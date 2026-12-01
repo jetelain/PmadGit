@@ -270,6 +270,19 @@ builder.Services.AddGitSmartHttp(options =>
         // Only allow write for users with write permission
         return user.HasClaim("org-write", org);
     };
+
+    options.AuthorizeReferenceUpdateAsync = async (context, repo, reference, oldHash, newHash, ct) =>
+    {
+        // Example: protect main
+        if (reference == "refs/heads/main")
+        {
+            var isAdmin = context.User.IsInRole("Admin");
+            if (!isAdmin)
+                return (false, "protected branch: only admins may push to main");
+        }
+
+        return (true, null);
+    };
 });
 
 var app = builder.Build();
